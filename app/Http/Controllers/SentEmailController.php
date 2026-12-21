@@ -6,71 +6,33 @@ use App\Models\SentEmail;
 use Illuminate\Http\Request;
 use App\Exports\SentEmailReportExport;
 use Maatwebsite\Excel\Facades\Excel;
+use App\Exports\SentEmailSearchExport;
 
 class SentEmailController extends Controller
 {
-    public function index(Request $request)
-    {
-        $sortByActivity = $request->get('sort') === 'activity';
+  public function index(Request $request)
+{
+    $sortByActivity = $request->get('sort') === 'activity';
 
-        $query = $sortByActivity
-            ? SentEmail::query()->orderByDesc('last_event_at')
-            : SentEmail::query()->orderByDesc('sent_at');
-   
-        if ($request->filled('search')) {
-            $s = $request->search;
-            $query->where(function ($q) use ($s) {
-                $q->where('subject', 'like', "%{$s}%")
-                  ->orWhere('to_email', 'like', "%{$s}%");
-            });
-        }
+    $query = $sortByActivity
+        ? SentEmail::query()->orderByDesc('last_event_at')
+        : SentEmail::query()->orderByDesc('sent_at');
 
-        $query->when($request->filled('message_id'), function ($query) use ($request) {
-            $query->where('sg_message_id', 'like', '%' . $request->message_id . '%');
-        });
+    $query->filter($request->only(SentEmail::FILTER_KEYS));
 
-        $query->when($request->filled('to_email'), function ($query) use ($request) {
-            $query->where('to_email', 'like', '%' . $request->to_email . '%');
-        });
+    $emails = $query->paginate(20)->withQueryString();
 
-        $query->when($request->filled('from_email'), function ($query) use ($request) {
-            $query->where('from_email', 'like', '%' . $request->from_email . '%');
-        });
+    $categories = SentEmail::query()
+        ->whereNotNull('categories')
+        ->pluck('categories')
+        ->flatten(1)
+        ->unique()
+        ->filter()
+        ->sort()
+        ->values();
 
-        $query->when($request->filled('subject'), function ($query) use ($request) {
-            $query->where('subject', 'like', '%' . $request->subject . '%');
-        });
-
-        $query->when($request->filled('status'), function ($query) use ($request) {
-            $query->where('status', $request->status);
-        });
-
-        $query->when($request->filled('category'), function ($query) use ($request) {
-            $query->whereJsonContains('categories', $request->category);
-        });
-
-        $query->when($request->filled('date_from'), function ($query) use ($request) {
-            $query->whereDate('sent_at', '>=', $request->date_from);
-        });
-
-        $query->when($request->filled('date_to'), function ($query) use ($request) {
-            $query->whereDate('sent_at', '<=', $request->date_to);
-        });
-
-        $emails = $query->paginate(20)->withQueryString();
-
-        $categories = SentEmail::query()
-            ->whereNotNull('categories')
-            ->pluck('categories')
-            ->flatten(1)
-            ->unique()
-            ->filter()
-            ->sort()
-            ->values();
-
-        return view('sent-emails.index', compact('emails', 'categories', 'sortByActivity'));
-    }
-
+    return view('sent-emails.index', compact('emails', 'categories', 'sortByActivity'));
+}
     public function show(SentEmail $sentEmail)
     {
         return view('sent-emails.show', compact('sentEmail'));
@@ -99,4 +61,40 @@ class SentEmailController extends Controller
             $name
         );
     }
+    public function exportResults(Request $request)
+{
+    $request->validate([
+        'date_from' => ['nullable', 'date'],
+        'date_to'   => ['nullable', 'date'],
+    ]);
+
+    // Only keep filters the user actually filled in
+    $filters = array_filter(
+        $request->only(SentEmail::FILTER_KEYS),
+        fn ($v) => $v !== null && $v !== ''
+    );
+
+    if (empty($filters)) {
+        return redirect()->route('sent-emails.index')
+            ->with('error', 'Search for emails first, then export the results.');
+    }
+
+    if (!SentEmail::filter($filters)->exists()) {
+        return redirect()->route('sent-emails.index', $filters)
+            ->with('error', 'No emails match this search, so there is nothing to export.');
+    }
+
+    // Filename reflects what was searched
+    $parts = ['search-results'];
+    foreach (['search', 'to_email', 'subject', 'status'] as $key) {
+        if (!empty($filters[$key])) {
+            $parts[] = \Illuminate\Support\Str::slug($filters[$key]);
+        }
+    }
+    $parts[] = now()->format('Y-m-d-His');
+
+    $name = \Illuminate\Support\Str::limit(implode('-', $parts), 120, '') . '.xlsx';
+
+    return Excel::download(new SentEmailSearchExport($filters), $name);
+}
 }

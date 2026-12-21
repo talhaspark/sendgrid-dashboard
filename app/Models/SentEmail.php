@@ -53,7 +53,30 @@ class SentEmail extends Model
     }
 
     // Scopes
+// Filter keys the index page and the export both understand
+public const FILTER_KEYS = [
+    'search', 'message_id', 'to_email', 'from_email',
+    'subject', 'status', 'category', 'date_from', 'date_to',
+];
 
+public function scopeFilter($query, array $f)
+{
+    return $query
+        ->when(!empty($f['search']), function ($q) use ($f) {
+            $q->where(function ($q) use ($f) {
+                $q->where('subject', 'like', "%{$f['search']}%")
+                  ->orWhere('to_email', 'like', "%{$f['search']}%");
+            });
+        })
+        ->when(!empty($f['message_id']), fn ($q) => $q->where('sg_message_id', 'like', "%{$f['message_id']}%"))
+        ->when(!empty($f['to_email']),   fn ($q) => $q->where('to_email', 'like', "%{$f['to_email']}%"))
+        ->when(!empty($f['from_email']), fn ($q) => $q->where('from_email', 'like', "%{$f['from_email']}%"))
+        ->when(!empty($f['subject']),    fn ($q) => $q->where('subject', 'like', "%{$f['subject']}%"))
+        ->when(!empty($f['status']),     fn ($q) => $q->where('status', $f['status']))
+        ->when(!empty($f['category']),   fn ($q) => $q->whereJsonContains('categories', $f['category']))
+        ->when(!empty($f['date_from']),  fn ($q) => $q->whereDate('sent_at', '>=', $f['date_from']))
+        ->when(!empty($f['date_to']),    fn ($q) => $q->whereDate('sent_at', '<=', $f['date_to']));
+}
     public function scopeSearch($query, string $term)
     {
         return $query->where(function ($q) use ($term) {
