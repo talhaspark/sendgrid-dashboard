@@ -672,21 +672,34 @@
     </div>
     {{-- ── End Advanced Filter Panel ─────────────────────────────────── --}}
 
-    <div style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-        <div style="color: var(--text-muted); font-size: 0.9rem;">
-            Showing
-            <strong style="color: #fff;">
-                {{ $emails->firstItem() ?? 0 }} – {{ $emails->lastItem() ?? 0 }}
-            </strong>
-            of
-            <strong style="color: #fff;">
-                {{ $emails->total() }}
-            </strong>
-            emails
-        </div>
+@php
+    $isSearching = request()->anyFilled(\App\Models\SentEmail::FILTER_KEYS);
+@endphp
 
-  
+<div style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+    <div style="color: var(--text-muted); font-size: 0.9rem;">
+        Showing
+        <strong style="color: #fff;">{{ $emails->firstItem() ?? 0 }} – {{ $emails->lastItem() ?? 0 }}</strong>
+        of
+        <strong style="color: #fff;">{{ $emails->total() }}</strong>
+        emails
     </div>
+
+    @if($isSearching && $emails->total() > 0)
+        <div style="text-align: right;">
+            <a id="exportResultsBtn"
+               href="{{ route('sent-emails.export-results', request()->only(\App\Models\SentEmail::FILTER_KEYS)) }}"
+               class="btn btn-primary"
+               style="font-size: 0.82rem; padding: 9px 16px;">
+                <i class="fa-solid fa-file-excel"></i>
+                Export {{ number_format($emails->total()) }} result{{ $emails->total() === 1 ? '' : 's' }}
+            </a>
+            <!-- <div style="font-size: 0.68rem; color: var(--text-muted); margin-top: 4px;">
+                Exports all matches, not just this page
+            </div> -->
+        </div>
+    @endif
+</div>
 
     @if($emails->count() > 0)
 

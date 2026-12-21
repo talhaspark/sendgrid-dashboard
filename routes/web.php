@@ -31,7 +31,6 @@ Route::get('/optimize', function () {
     return 'Optimization completed successfully.';
 });
 Route::get('/sso/login', [SsoController::class, 'login'])->name('sso.login');
-
 Route::post('/logout', [AuthController::class, 'logout'])
     ->name('logout')
     ->middleware('auth');
@@ -48,13 +47,21 @@ Route::middleware('auth')->group(function () {
     Route::post('/emails/{email}/spam', [EmailController::class, 'toggleSpam'])->name('emails.spam');
     Route::delete('/emails/{email}', [EmailController::class, 'destroy'])->name('emails.destroy');
     // Sent Emails
-    Route::get('/sent-emails', [SentEmailController::class, 'index'])
-        ->name('sent-emails.index');
-    Route::get('/sent-emails/{sentEmail}', [SentEmailController::class, 'show'])
-        ->name('sent-emails.show');
-    // Download XLSX Report
-    Route::post('/sent-emails/download', [SentEmailController::class, 'download'])
-        ->name('sent-emails.download');
+  Route::get('/sent-emails', [SentEmailController::class, 'index'])
+    ->name('sent-emails.index');
+
+// Export search results (MUST come before {sentEmail})
+Route::get('/sent-emails/export-results', [SentEmailController::class, 'exportResults'])
+    ->name('sent-emails.export-results');
+
+// Download XLSX Report
+Route::post('/sent-emails/download', [SentEmailController::class, 'download'])
+    ->name('sent-emails.download');
+
+// Show individual sent email
+Route::get('/sent-emails/{sentEmail}', [SentEmailController::class, 'show'])
+    ->whereNumber('sentEmail')
+    ->name('sent-emails.show');
     // Attachments
     Route::get('/attachments/{attachment}/download', [AttachmentController::class, 'download'])->name('attachments.download');
     Route::get('/attachments/{attachment}/preview', [AttachmentController::class, 'preview'])->name('attachments.preview');
